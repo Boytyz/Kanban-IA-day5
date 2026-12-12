@@ -1,7 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  // Static export: the FastAPI backend serves the generated out/ directory.
+  output: "export",
 };
 
 export default nextConfig;

@@ -1,0 +1,55 @@
+{
+  "tables": {
+    "users": {
+      "columns": {
+        "id": "INTEGER PRIMARY KEY",
+        "username": "TEXT NOT NULL UNIQUE"
+      }
+    },
+    "boards": {
+      "columns": {
+        "id": "INTEGER PRIMARY KEY",
+        "user_id": "INTEGER NOT NULL UNIQUE REFERENCES users(id)",
+        "data": "TEXT NOT NULL"
+      },
+      "notes": "data holds the board as JSON, see boardJsonSchema"
+    },
+    "sessions": {
+      "columns": {
+        "token": "TEXT PRIMARY KEY",
+        "user_id": "INTEGER NOT NULL REFERENCES users(id)"
+      }
+    }
+  },
+  "boardJsonSchema": {
+    "type": "object",
+    "required": ["columns", "cards"],
+    "properties": {
+      "columns": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": ["id", "title", "cardIds"],
+          "properties": {
+            "id": { "type": "string" },
+            "title": { "type": "string" },
+            "cardIds": { "type": "array", "items": { "type": "string" } }
+          }
+        }
+      },
+      "cards": {
+        "type": "object",
+        "description": "Keyed by card id. Every card is listed in exactly one column.",
+        "additionalProperties": {
+          "type": "object",
+          "required": ["id", "title", "details"],
+          "properties": {
+            "id": { "type": "string" },
+            "title": { "type": "string" },
+            "details": { "type": "string" }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,14 @@
+services:
+  app:
+    build: .
+    ports:
+      - "8000:8000"
+    env_file:
+      # Holds OPENROUTER_API_KEY. Only the AI chat needs it.
+      - path: .env
+        required: false
+    volumes:
+      - pm-data:/app/data
+
+volumes:
+  pm-data:

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   DndContext,
   DragOverlay,
@@ -11,13 +11,28 @@ import {
   type DragEndEvent,
   type DragStartEvent,
 } from "@dnd-kit/core";
+import clsx from "clsx";
+import { ChatSidebar } from "@/components/ChatSidebar";
 import { KanbanColumn } from "@/components/KanbanColumn";
 import { KanbanCardPreview } from "@/components/KanbanCardPreview";
-import { createId, initialData, moveCard, type BoardData } from "@/lib/kanban";
+import { getBoard, saveBoard } from "@/lib/api";
+import { createId, moveCard, type BoardData } from "@/lib/kanban";
 
-export const KanbanBoard = () => {
-  const [board, setBoard] = useState<BoardData>(() => initialData);
+type KanbanBoardProps = {
+  onLogout: () => void;
+};
+
+const headerButtonClassName =
+  "rounded-full px-4 py-2 text-xs font-semibold uppercase tracking-wide transition";
+
+export const KanbanBoard = ({ onLogout }: KanbanBoardProps) => {
+  const [board, setBoard] = useState<BoardData | null>(null);
   const [activeCardId, setActiveCardId] = useState<string | null>(null);
+  const [chatOpen, setChatOpen] = useState(false);
+  // The board the server already has: the last one loaded, saved or returned by the AI.
+  const serverBoard = useRef<BoardData | null>(null);
+  // Saves run one after another so an older board can never overwrite a newer one.
+  const saveQueue = useRef(Promise.resolve());
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -25,7 +40,31 @@ export const KanbanBoard = () => {
     })
   );
 
-  const cardsById = useMemo(() => board.cards, [board.cards]);
+  const showServerBoard = useCallback((next: BoardData) => {
+    serverBoard.current = next;
+    setBoard(next);
+  }, []);
+
+  useEffect(() => {
+    getBoard().then(showServerBoard);
+  }, [showServerBoard]);
+
+  useEffect(() => {
+    if (!board || board === serverBoard.current) {
+      return;
+    }
+    serverBoard.current = board;
+    saveQueue.current = saveQueue.current
+      .catch(() => {})
+      .then(() => saveBoard(board));
+  }, [board]);
+
+  if (!board) {
+    return null;
+  }
+
+  const updateBoard = (change: (prev: BoardData) => BoardData) =>
+    setBoard((prev) => prev && change(prev));
 
   const handleDragStart = (event: DragStartEvent) => {
     setActiveCardId(event.active.id as string);
@@ -39,14 +78,14 @@ export const KanbanBoard = () => {
       return;
     }
 
-    setBoard((prev) => ({
+    updateBoard((prev) => ({
       ...prev,
       columns: moveCard(prev.columns, active.id as string, over.id as string),
     }));
   };
 
   const handleRenameColumn = (columnId: string, title: string) => {
-    setBoard((prev) => ({
+    updateBoard((prev) => ({
       ...prev,
       columns: prev.columns.map((column) =>
         column.id === columnId ? { ...column, title } : column
@@ -56,7 +95,7 @@ export const KanbanBoard = () => {
 
   const handleAddCard = (columnId: string, title: string, details: string) => {
     const id = createId("card");
-    setBoard((prev) => ({
+    updateBoard((prev) => ({
       ...prev,
       cards: {
         ...prev.cards,
@@ -70,29 +109,39 @@ export const KanbanBoard = () => {
     }));
   };
 
-  const handleDeleteCard = (columnId: string, cardId: string) => {
-    setBoard((prev) => {
-      return {
-        ...prev,
-        cards: Object.fromEntries(
-          Object.entries(prev.cards).filter(([id]) => id !== cardId)
-        ),
-        columns: prev.columns.map((column) =>
-          column.id === columnId
-            ? {
-                ...column,
-                cardIds: column.cardIds.filter((id) => id !== cardId),
-              }
-            : column
-        ),
-      };
-    });
+  const handleEditCard = (cardId: string, title: string, details: string) => {
+    updateBoard((prev) => ({
+      ...prev,
+      cards: { ...prev.cards, [cardId]: { id: cardId, title, details } },
+    }));
   };
 
-  const activeCard = activeCardId ? cardsById[activeCardId] : null;
+  const handleDeleteCard = (columnId: string, cardId: string) => {
+    updateBoard((prev) => ({
+      ...prev,
+      cards: Object.fromEntries(
+        Object.entries(prev.cards).filter(([id]) => id !== cardId)
+      ),
+      columns: prev.columns.map((column) =>
+        column.id === columnId
+          ? {
+              ...column,
+              cardIds: column.cardIds.filter((id) => id !== cardId),
+            }
+          : column
+      ),
+    }));
+  };
+
+  const activeCard = activeCardId ? board.cards[activeCardId] : null;
 
   return (
-    <div className="relative overflow-hidden">
+    <div
+      className={clsx(
+        "relative overflow-hidden transition-[padding]",
+        chatOpen && "lg:pr-[380px]"
+      )}
+    >
       <div className="pointer-events-none absolute left-0 top-0 h-[420px] w-[420px] -translate-x-1/3 -translate-y-1/3 rounded-full bg-[radial-gradient(circle,_rgba(32,157,215,0.25)_0%,_rgba(32,157,215,0.05)_55%,_transparent_70%)]" />
       <div className="pointer-events-none absolute bottom-0 right-0 h-[520px] w-[520px] translate-x-1/4 translate-y-1/4 rounded-full bg-[radial-gradient(circle,_rgba(117,57,145,0.18)_0%,_rgba(117,57,145,0.05)_55%,_transparent_75%)]" />
 
@@ -130,6 +179,28 @@ export const KanbanBoard = () => {
                 {column.title}
               </div>
             ))}
+            <div className="ml-auto flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setChatOpen((open) => !open)}
+                className={clsx(
+                  headerButtonClassName,
+                  "bg-[var(--secondary-purple)] text-white hover:brightness-110"
+                )}
+              >
+                AI assistant
+              </button>
+              <button
+                type="button"
+                onClick={onLogout}
+                className={clsx(
+                  headerButtonClassName,
+                  "border border-[var(--stroke)] text-[var(--gray-text)] hover:text-[var(--navy-dark)]"
+                )}
+              >
+                Log out
+              </button>
+            </div>
           </div>
         </header>
 
@@ -139,7 +210,13 @@ export const KanbanBoard = () => {
           onDragStart={handleDragStart}
           onDragEnd={handleDragEnd}
         >
-          <section className="grid gap-6 lg:grid-cols-5">
+          <section
+            className={clsx(
+              "grid gap-6",
+              // With the sidebar open there is less room, so wrap columns sooner.
+              chatOpen ? "lg:grid-cols-3 2xl:grid-cols-5" : "lg:grid-cols-5"
+            )}
+          >
             {board.columns.map((column) => (
               <KanbanColumn
                 key={column.id}
@@ -147,6 +224,7 @@ export const KanbanBoard = () => {
                 cards={column.cardIds.map((cardId) => board.cards[cardId])}
                 onRename={handleRenameColumn}
                 onAddCard={handleAddCard}
+                onEditCard={handleEditCard}
                 onDeleteCard={handleDeleteCard}
               />
             ))}
@@ -160,6 +238,12 @@ export const KanbanBoard = () => {
           </DragOverlay>
         </DndContext>
       </main>
+
+      <ChatSidebar
+        open={chatOpen}
+        onClose={() => setChatOpen(false)}
+        onBoardUpdate={showServerBoard}
+      />
     </div>
   );
 };
