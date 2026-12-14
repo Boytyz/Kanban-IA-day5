@@ -4,13 +4,10 @@ Each part lists its substeps as a checklist, the tests to write, and the success
 
 ## Status
 
-Parts 1 to 10 are built and verified (2026-12-12):
+Two stages:
 
-- Tests: 35 backend tests (3 of them call OpenRouter for real), 26 frontend unit tests, 14 end to end tests.
-- Docker: the start script builds and runs the container; sign in, the board, and persistence of the board and session across stop and start were checked against it.
-- AI: in the app running in Docker, the assistant added a card, then moved and renamed it, and the board on screen followed.
-
-Still open: user approval of this plan (Part 1).
+- Version 1, the MVP (Parts 1 to 10 below): one hardcoded user and one board. Built, verified, and declared finished by the user on 2026-12-12. Parts 1 to 10 are kept as written; where they say "the board" or "hardcoded", Version 2 has replaced it.
+- Version 2 (at the end of this document): accounts, several boards per user, sharing, richer cards. Asked for by the user on 2026-12-14 ("improve the project significantly: user management, several boards per user, and many other features, understandable by everyone"). In progress; see its checklist.
 
 Model: the app uses `nvidia/nemotron-3.5-super-vl:free` instead of the course's `openai/gpt-oss-120b`, because the OpenRouter account has no credits and gpt-oss-120b has no free variant (OpenRouter answered 402 "Insufficient credits"). gpt-oss-120b is listed by OpenRouter as supporting Structured Outputs but has not been tried here. To switch back, change `MODEL` in backend/app/ai.py. Free models are rate limited by OpenRouter.
 
@@ -18,7 +15,7 @@ Model: the app uses `nvidia/nemotron-3.5-super-vl:free` instead of the course's 
 
 - Card editing (title and details) is added to the frontend in Part 3; the starting demo only supports add, delete and move.
 - The board is stored as one JSON document per user in SQLite (tables `users`, `boards`, `sessions`). See docs/DATABASE.md.
-- Sign in is checked by the backend (`POST /api/login`), which sets a session cookie. The credentials stay hardcoded to `user` / `password`.
+- Sign in is checked by the backend (`POST /api/login`), which sets a session cookie. In Version 1 the credentials were hardcoded to `user` / `password`; Version 2 keeps that account as the first administrator.
 - The frontend is a Next.js static export (`output: "export"`) served by FastAPI.
 - Chat history lives in frontend memory only; it is not persisted.
 - The AI returns the full updated board; the backend validates it and saves it.
@@ -29,23 +26,13 @@ Model: the app uses `nvidia/nemotron-3.5-super-vl:free` instead of the course's 
 
 ```
 Browser --> FastAPI (port 8000)
-              /api/*   JSON API (auth, board, chat)
+              /api/*   JSON API (accounts, boards, sharing, activity, chat)
               /        static Next.js export
               SQLite file in a Docker volume
               OpenRouter for chat (model: see Status)
 ```
 
-API:
-
-| Method | Path | Purpose |
-| --- | --- | --- |
-| GET | /api/health | Liveness check |
-| POST | /api/login | Check credentials, set session cookie |
-| POST | /api/logout | Clear session |
-| GET | /api/me | Current user, 401 if signed out |
-| GET | /api/board | The signed-in user's board |
-| PUT | /api/board | Replace the signed-in user's board |
-| POST | /api/chat | Send chat history to the AI, get a reply and an optional board update |
+The routes are listed in backend/AGENTS.md. Version 1 had seven: health, login, logout, me, `GET` and `PUT /api/board`, and `POST /api/chat`; Version 2 replaced the last three with routes under `/api/boards/{id}`.
 
 Local runs without Docker: `uv run` for the backend and `npm` for the frontend. Playwright starts the backend itself, serving the built frontend, on port 8010 with a throwaway database.
 
@@ -55,7 +42,7 @@ Local runs without Docker: `uv run` for the backend and `npm` for the frontend. 
 - [x] Agree open questions with the user
 - [x] Enrich this document with substeps, tests and success criteria
 - [x] Create frontend/AGENTS.md describing the existing code
-- [ ] User checks and approves the plan
+- [x] User checks and approves the plan
 
 Success: the user has approved this document.
 
@@ -161,3 +148,50 @@ The request sets `provider.require_parameters`, so a provider that cannot enforc
 Tests: component tests with a mocked API (send a message, reply shown, board updated from the response, error shown, pending state); Playwright with the chat endpoint mocked at the network level (message round trip, board refresh).
 
 Success: with a real key, asking the assistant to create, edit or move cards changes the board on screen.
+
+## Version 2: a project management app for everyone
+
+Goal: turn the MVP into an app a team can really use, without losing its simplicity. The API, the data model and the code layout are described in the AGENTS.md files and in docs/DATABASE.md; this section only tracks what is done and what is next.
+
+### Decisions
+
+- Accounts have a password (scrypt, standard library) and a role: `admin` or `member`. Anyone can create a member account. The demo account `user` / `password` stays, as the first administrator.
+- Boards stay one JSON document each. A user owns any number of boards; `board_members` shares a board with an `editor` or a `viewer`.
+- Columns are no longer fixed: they can be added, deleted and reordered. "Done" is a flag on a column, not a column id.
+- Each save names the board version it started from; a stale save is refused (409) and the page reloads the board.
+- The AI may now change columns as well as cards. It does not see checklists or card limits; they are kept for it.
+- Pages are kept in the URL hash (`#/boards/3`), so the frontend stays one static file.
+- An existing Version 1 database is upgraded on startup; nothing is lost.
+
+### Done (2026-12-14)
+
+- [x] Accounts: create account, sign in, change name and password, delete account
+- [x] Administration: list users, change roles, reset passwords, delete users; the last administrator is protected
+- [x] Several boards per user: list with progress, create from six templates, rename, describe, duplicate, delete
+- [x] A welcome board for every new account that explains the app card by card
+- [x] Sharing: invite by username as editor or viewer, change role, remove, leave; viewers get a read-only board
+- [x] Columns: add, rename, move left and right, card limit with a warning, done flag, delete
+- [x] Cards: priority, due date (overdue is highlighted), labels, person in charge, checklist; edited in a dialog; can be moved from the dialog
+- [x] Search and filters (text, priority, person, overdue only)
+- [x] Undo (button and Ctrl+Z), including changes made by the AI
+- [x] Activity log per board, written from the difference between two saves
+- [x] AI: sees the members and today's date, can set the new card fields, can add, rename, reorder and delete columns
+- [x] Upgrade of a Version 1 database
+
+Verified: 70 backend tests, 76 frontend unit tests and 21 end to end tests pass. The Docker image builds and, started on a copy of the real Version 1 data volume, serves the app with the old board intact.
+
+Live AI: after the OpenRouter key was renewed on 2026-12-14, the three live tests pass, and in the running container the assistant added a column between two others and an urgent card with a due date and a label, from one request written in French. Both changes appeared in the activity log.
+
+The container on port 8000 was rebuilt with Version 2 on 2026-12-14 and the Version 1 board was carried over. The Version 1 database is kept in `backups/pm-v1-2026-12-14.db`, next to `pm/`.
+
+### Next
+
+- [ ] Shared boards refresh by themselves when someone else changes them
+- [ ] "My work": the cards assigned to me and the due dates, across all boards
+- [ ] Comments on cards
+- [ ] A list or calendar view of a board by due date
+- [ ] Interface in French as well as English
+- [ ] Export and import of a board (JSON, CSV)
+- [ ] Archive instead of delete, for cards and boards
+- [ ] A help page: what a board, a column and a card are, and the keyboard shortcuts
+- [ ] Dark mode

@@ -7,7 +7,9 @@ import { sampleBoard } from "@/test/fixtures";
 vi.mock("@/lib/api");
 
 const renderSidebar = (onBoardUpdate = vi.fn(), onClose = vi.fn()) =>
-  render(<ChatSidebar open onClose={onClose} onBoardUpdate={onBoardUpdate} />);
+  render(
+    <ChatSidebar boardId={7} open onClose={onClose} onBoardUpdate={onBoardUpdate} />
+  );
 
 const sendMessage = async (text: string) => {
   await userEvent.type(screen.getByLabelText("Message"), text);
@@ -20,7 +22,7 @@ describe("ChatSidebar", () => {
   });
 
   it("shows the user's message and the reply", async () => {
-    vi.mocked(api.sendChat).mockResolvedValue({ reply: "Three cards.", board: null });
+    vi.mocked(api.sendChat).mockResolvedValue({ reply: "Three cards.", board: null, version: 3 });
     const onBoardUpdate = vi.fn();
     renderSidebar(onBoardUpdate);
 
@@ -33,20 +35,24 @@ describe("ChatSidebar", () => {
   });
 
   it("passes a board update to the parent", async () => {
-    vi.mocked(api.sendChat).mockResolvedValue({ reply: "Done.", board: sampleBoard });
+    vi.mocked(api.sendChat).mockResolvedValue({
+      reply: "Done.",
+      board: sampleBoard,
+      version: 4,
+    });
     const onBoardUpdate = vi.fn();
     renderSidebar(onBoardUpdate);
 
     await sendMessage("Move a card");
 
     await screen.findByText("Done.");
-    expect(onBoardUpdate).toHaveBeenCalledWith(sampleBoard);
+    expect(onBoardUpdate).toHaveBeenCalledWith(sampleBoard, 4);
   });
 
   it("sends the whole conversation each time", async () => {
     vi.mocked(api.sendChat)
-      .mockResolvedValueOnce({ reply: "First answer", board: null })
-      .mockResolvedValueOnce({ reply: "Second answer", board: null });
+      .mockResolvedValueOnce({ reply: "First answer", board: null, version: 3 })
+      .mockResolvedValueOnce({ reply: "Second answer", board: null, version: 3 });
     renderSidebar();
 
     await sendMessage("First question");
@@ -54,7 +60,7 @@ describe("ChatSidebar", () => {
     await sendMessage("Second question");
     await screen.findByText("Second answer");
 
-    expect(api.sendChat).toHaveBeenLastCalledWith([
+    expect(api.sendChat).toHaveBeenLastCalledWith(7, [
       { role: "user", content: "First question" },
       { role: "assistant", content: "First answer" },
       { role: "user", content: "Second question" },
@@ -62,7 +68,7 @@ describe("ChatSidebar", () => {
   });
 
   it("sends on Enter and keeps a new line on Shift+Enter", async () => {
-    vi.mocked(api.sendChat).mockResolvedValue({ reply: "Ok", board: null });
+    vi.mocked(api.sendChat).mockResolvedValue({ reply: "Ok", board: null, version: 3 });
     renderSidebar();
 
     await userEvent.type(
@@ -71,7 +77,7 @@ describe("ChatSidebar", () => {
     );
 
     await screen.findByText("Ok");
-    expect(api.sendChat).toHaveBeenCalledWith([
+    expect(api.sendChat).toHaveBeenCalledWith(7, [
       { role: "user", content: "Line one\nLine two" },
     ]);
   });
@@ -107,7 +113,7 @@ describe("ChatSidebar", () => {
     expect(screen.getByText("Thinking...")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
 
-    resolve({ reply: "Hi", board: null });
+    resolve({ reply: "Hi", board: null, version: 3 });
     await screen.findByText("Hi");
     expect(screen.queryByText("Thinking...")).not.toBeInTheDocument();
   });

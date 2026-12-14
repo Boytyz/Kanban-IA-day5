@@ -1,44 +1,124 @@
-import { useState, type FormEvent } from "react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import clsx from "clsx";
-import type { Card } from "@/lib/kanban";
+import { formatDate, priorityLabel, type Card, type Priority } from "@/lib/kanban";
+import {
+  CalendarIcon,
+  ChecklistIcon,
+  FlagIcon,
+  PencilIcon,
+  TrashIcon,
+} from "@/components/icons";
+import { Avatar, iconButton } from "@/components/ui";
 
-type KanbanCardProps = {
+const priorityClassName: Record<Priority, string> = {
+  none: "",
+  low: "text-[var(--gray-text)]",
+  medium: "text-[var(--primary-blue)]",
+  high: "text-[var(--warning)]",
+  urgent: "text-[var(--danger)]",
+};
+
+const badgeClassName =
+  "flex items-center gap-1 rounded-full border border-[var(--stroke)] px-2 py-0.5 text-[11px] font-semibold";
+
+type CardFaceProps = {
   card: Card;
-  onEdit: (cardId: string, title: string, details: string) => void;
+  overdue: boolean;
+  /** The display name of the person in charge, if any. */
+  assigneeName: string | null;
+};
+
+/** What a card shows on the board: its title and a line of small facts. */
+export const CardFace = ({ card, overdue, assigneeName }: CardFaceProps) => {
+  const checked = card.checklist.filter((item) => item.done).length;
+  return (
+    <>
+      {card.labels.length > 0 && (
+        <ul aria-label="Labels" className="mb-2 flex flex-wrap gap-1">
+          {card.labels.map((label) => (
+            <li
+              key={label}
+              className="rounded-full bg-[var(--surface)] px-2 py-0.5 text-[11px] font-semibold text-[var(--secondary-purple)]"
+            >
+              {label}
+            </li>
+          ))}
+        </ul>
+      )}
+      <h4 className="font-display text-base font-semibold text-[var(--navy-dark)]">
+        {card.title}
+      </h4>
+      {card.details && (
+        <p className="mt-2 line-clamp-3 whitespace-pre-line text-sm leading-6 text-[var(--gray-text)]">
+          {card.details}
+        </p>
+      )}
+      <div className="mt-3 flex flex-wrap items-center gap-1.5">
+        {card.priority !== "none" && (
+          <span className={clsx(badgeClassName, priorityClassName[card.priority])}>
+            <FlagIcon aria-hidden className="h-3 w-3" />
+            {priorityLabel(card.priority)}
+          </span>
+        )}
+        {card.dueDate && (
+          <span
+            className={clsx(
+              badgeClassName,
+              overdue
+                ? "border-[var(--danger)] text-[var(--danger)]"
+                : "text-[var(--gray-text)]"
+            )}
+          >
+            <CalendarIcon aria-hidden className="h-3 w-3" />
+            {overdue ? "Overdue: " : "Due "}
+            {formatDate(card.dueDate)}
+          </span>
+        )}
+        {card.checklist.length > 0 && (
+          <span
+            className={clsx(
+              badgeClassName,
+              checked === card.checklist.length
+                ? "text-[var(--success)]"
+                : "text-[var(--gray-text)]"
+            )}
+            title="Checklist"
+          >
+            <ChecklistIcon aria-hidden className="h-3 w-3" />
+            {checked}/{card.checklist.length}
+          </span>
+        )}
+        {assigneeName && (
+          <span className="ml-auto">
+            <Avatar name={assigneeName} />
+          </span>
+        )}
+      </div>
+    </>
+  );
+};
+
+type KanbanCardProps = CardFaceProps & {
+  readOnly: boolean;
+  onOpen: (cardId: string) => void;
   onDelete: (cardId: string) => void;
 };
 
-const actionClassName =
-  "rounded-full border border-transparent px-2 py-1 text-xs font-semibold text-[var(--gray-text)] transition hover:border-[var(--stroke)] hover:text-[var(--navy-dark)]";
-
-export const KanbanCard = ({ card, onEdit, onDelete }: KanbanCardProps) => {
-  const [isEditing, setIsEditing] = useState(false);
-  const [draft, setDraft] = useState({ title: "", details: "" });
+export const KanbanCard = ({
+  card,
+  overdue,
+  assigneeName,
+  readOnly,
+  onOpen,
+  onDelete,
+}: KanbanCardProps) => {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
-    useSortable({ id: card.id });
-  // A card being edited is a plain form, not a drag handle, so text can be selected
-  // with the mouse and the fields are not announced as part of a button.
-  const dragHandleProps = isEditing ? {} : { ...attributes, ...listeners };
+    useSortable({ id: card.id, disabled: readOnly });
 
   const style = {
     transform: CSS.Transform.toString(transform),
     transition,
-  };
-
-  const startEditing = () => {
-    setDraft({ title: card.title, details: card.details });
-    setIsEditing(true);
-  };
-
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!draft.title.trim()) {
-      return;
-    }
-    onEdit(card.id, draft.title.trim(), draft.details.trim());
-    setIsEditing(false);
   };
 
   return (
@@ -46,78 +126,45 @@ export const KanbanCard = ({ card, onEdit, onDelete }: KanbanCardProps) => {
       ref={setNodeRef}
       style={style}
       className={clsx(
-        "rounded-2xl border border-transparent bg-white px-4 py-4 shadow-[0_12px_24px_rgba(3,33,71,0.08)]",
-        "transition-all duration-150",
+        "group relative cursor-pointer rounded-2xl border border-transparent bg-white px-4 py-4 shadow-[0_12px_24px_rgba(3,33,71,0.08)]",
+        "transition-all duration-150 hover:border-[var(--primary-blue)]",
         isDragging && "opacity-60 shadow-[0_18px_32px_rgba(3,33,71,0.16)]"
       )}
-      {...dragHandleProps}
+      {...attributes}
+      {...listeners}
+      onClick={() => onOpen(card.id)}
       data-testid={`card-${card.id}`}
     >
-      {isEditing ? (
-        <form onSubmit={handleSubmit} className="space-y-3">
-          <input
-            value={draft.title}
-            onChange={(event) =>
-              setDraft((prev) => ({ ...prev, title: event.target.value }))
-            }
-            aria-label="Card title"
-            className="w-full rounded-xl border border-[var(--stroke)] bg-white px-3 py-2 text-sm font-medium text-[var(--navy-dark)] outline-none transition focus:border-[var(--primary-blue)]"
-            required
-            autoFocus
-          />
-          <textarea
-            value={draft.details}
-            onChange={(event) =>
-              setDraft((prev) => ({ ...prev, details: event.target.value }))
-            }
-            aria-label="Card details"
-            rows={3}
-            className="w-full resize-none rounded-xl border border-[var(--stroke)] bg-white px-3 py-2 text-sm text-[var(--gray-text)] outline-none transition focus:border-[var(--primary-blue)]"
-          />
-          <div className="flex items-center gap-2">
-            <button
-              type="submit"
-              className="rounded-full bg-[var(--secondary-purple)] px-4 py-2 text-xs font-semibold uppercase tracking-wide text-white transition hover:brightness-110"
-            >
-              Save
-            </button>
-            <button
-              type="button"
-              onClick={() => setIsEditing(false)}
-              className="rounded-full border border-[var(--stroke)] px-3 py-2 text-xs font-semibold uppercase tracking-wide text-[var(--gray-text)] transition hover:text-[var(--navy-dark)]"
-            >
-              Cancel
-            </button>
-          </div>
-        </form>
-      ) : (
-        <>
-          <h4 className="font-display text-base font-semibold text-[var(--navy-dark)]">
-            {card.title}
-          </h4>
-          <p className="mt-2 text-sm leading-6 text-[var(--gray-text)]">
-            {card.details}
-          </p>
-          <div className="mt-3 flex justify-end gap-1">
-            <button
-              type="button"
-              onClick={startEditing}
-              className={actionClassName}
-              aria-label={`Edit ${card.title}`}
-            >
-              Edit
-            </button>
-            <button
-              type="button"
-              onClick={() => onDelete(card.id)}
-              className={actionClassName}
-              aria-label={`Delete ${card.title}`}
-            >
-              Remove
-            </button>
-          </div>
-        </>
-      )}
+      <CardFace card={card} overdue={overdue} assigneeName={assigneeName} />
+      {/* Shown on hover or keyboard focus; a click on the card opens it anyway. */}
+      <div className="absolute right-2 top-2 flex gap-1 rounded-full bg-white opacity-0 shadow-[0_4px_12px_rgba(3,33,71,0.12)] transition group-focus-within:opacity-100 group-hover:opacity-100">
+        <button
+          type="button"
+          onClick={(event) => {
+            event.stopPropagation();
+            onOpen(card.id);
+          }}
+          className={iconButton}
+          aria-label={`${readOnly ? "Open" : "Edit"} ${card.title}`}
+          title={readOnly ? "Open" : "Edit"}
+        >
+          <PencilIcon aria-hidden className="h-4 w-4" />
+        </button>
+        {!readOnly && (
+          <button
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation();
+              onDelete(card.id);
+            }}
+            className={clsx(iconButton, "hover:text-[var(--danger)]")}
+            aria-label={`Delete ${card.title}`}
+            title="Delete"
+          >
+            <TrashIcon aria-hidden className="h-4 w-4" />
+          </button>
+        )}
+      </div>
     </article>
   );
 };

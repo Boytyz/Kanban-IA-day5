@@ -3,21 +3,49 @@
     "users": {
       "columns": {
         "id": "INTEGER PRIMARY KEY",
-        "username": "TEXT NOT NULL UNIQUE"
-      }
+        "username": "TEXT NOT NULL UNIQUE",
+        "display_name": "TEXT NOT NULL",
+        "password_hash": "TEXT NOT NULL",
+        "role": "TEXT NOT NULL",
+        "created_at": "TEXT NOT NULL"
+      },
+      "notes": "role is 'admin' or 'member'; password_hash is 'salt$hash' (scrypt, hex)"
     },
     "boards": {
       "columns": {
         "id": "INTEGER PRIMARY KEY",
-        "user_id": "INTEGER NOT NULL UNIQUE REFERENCES users(id)",
-        "data": "TEXT NOT NULL"
+        "owner_id": "INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE",
+        "name": "TEXT NOT NULL",
+        "description": "TEXT NOT NULL",
+        "data": "TEXT NOT NULL",
+        "version": "INTEGER NOT NULL DEFAULT 1",
+        "created_at": "TEXT NOT NULL",
+        "updated_at": "TEXT NOT NULL"
       },
-      "notes": "data holds the board as JSON, see boardJsonSchema"
+      "notes": "data holds the board as JSON, see boardJsonSchema; version is incremented by every save"
+    },
+    "board_members": {
+      "columns": {
+        "board_id": "INTEGER NOT NULL REFERENCES boards(id) ON DELETE CASCADE",
+        "user_id": "INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE",
+        "role": "TEXT NOT NULL"
+      },
+      "primaryKey": ["board_id", "user_id"],
+      "notes": "role is 'editor' or 'viewer'; the owner is not listed here"
     },
     "sessions": {
       "columns": {
         "token": "TEXT PRIMARY KEY",
-        "user_id": "INTEGER NOT NULL REFERENCES users(id)"
+        "user_id": "INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE"
+      }
+    },
+    "activity": {
+      "columns": {
+        "id": "INTEGER PRIMARY KEY",
+        "board_id": "INTEGER NOT NULL REFERENCES boards(id) ON DELETE CASCADE",
+        "actor": "TEXT NOT NULL",
+        "message": "TEXT NOT NULL",
+        "created_at": "TEXT NOT NULL"
       }
     }
   },
@@ -33,7 +61,9 @@
           "properties": {
             "id": { "type": "string" },
             "title": { "type": "string" },
-            "cardIds": { "type": "array", "items": { "type": "string" } }
+            "cardIds": { "type": "array", "items": { "type": "string" } },
+            "wipLimit": { "type": ["integer", "null"], "default": null },
+            "done": { "type": "boolean", "default": false }
           }
         }
       },
@@ -42,11 +72,35 @@
         "description": "Keyed by card id. Every card is listed in exactly one column.",
         "additionalProperties": {
           "type": "object",
-          "required": ["id", "title", "details"],
+          "required": ["id", "title"],
           "properties": {
             "id": { "type": "string" },
             "title": { "type": "string" },
-            "details": { "type": "string" }
+            "details": { "type": "string", "default": "" },
+            "priority": {
+              "enum": ["none", "low", "medium", "high", "urgent"],
+              "default": "none"
+            },
+            "dueDate": { "type": ["string", "null"], "format": "date", "default": null },
+            "labels": { "type": "array", "items": { "type": "string" }, "default": [] },
+            "assignee": {
+              "type": ["string", "null"],
+              "description": "A username",
+              "default": null
+            },
+            "checklist": {
+              "type": "array",
+              "default": [],
+              "items": {
+                "type": "object",
+                "required": ["id", "text"],
+                "properties": {
+                  "id": { "type": "string" },
+                  "text": { "type": "string" },
+                  "done": { "type": "boolean", "default": false }
+                }
+              }
+            }
           }
         }
       }

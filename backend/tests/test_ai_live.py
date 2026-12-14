@@ -8,13 +8,14 @@ import os
 
 import pytest
 
-from app import ai
-from app.default_board import DEFAULT_BOARD
-from app.models import Board, ChatMessage, from_ai_board
+from app import ai, templates
+from app.models import ChatMessage, Member, from_ai_board
 
 pytestmark = pytest.mark.skipif(
     not os.environ.get("OPENROUTER_API_KEY"), reason="OPENROUTER_API_KEY is not set"
 )
+
+MEMBERS = [Member(username="user", displayName="User", role="owner")]
 
 
 def test_connectivity_two_plus_two():
@@ -26,20 +27,32 @@ def test_connectivity_two_plus_two():
 
 
 def test_question_leaves_the_board_alone():
-    board = Board.model_validate(DEFAULT_BOARD)
-    result = ai.chat(board, [ChatMessage(role="user", content="How many cards are in Done?")])
+    board = templates.build("welcome")
+    result = ai.chat(
+        board, [ChatMessage(role="user", content="How many cards are in Done?")], MEMBERS
+    )
     assert result.board is None
-    assert "2" in result.reply or "two" in result.reply.lower()
+    assert "1" in result.reply or "one" in result.reply.lower()
 
 
 def test_model_can_add_a_card():
-    board = Board.model_validate(DEFAULT_BOARD)
+    board = templates.build("welcome")
     result = ai.chat(
         board,
-        [ChatMessage(role="user", content='Add a card titled "Call the bank" to Backlog.')],
+        [
+            ChatMessage(
+                role="user",
+                content='Add an urgent card titled "Call the bank" to the first column.',
+            )
+        ],
+        MEMBERS,
     )
     updated = from_ai_board(board, result.board)
-    backlog = updated.columns[0]
-    titles = [updated.cards[card_id].title for card_id in backlog.cardIds]
-    assert "Call the bank" in titles
+    added = [
+        updated.cards[card_id]
+        for card_id in updated.columns[0].cardIds
+        if updated.cards[card_id].title == "Call the bank"
+    ]
+    assert len(added) == 1
+    assert added[0].priority == "urgent"
     assert len(updated.cards) == len(board.cards) + 1

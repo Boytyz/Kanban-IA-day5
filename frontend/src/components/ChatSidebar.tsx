@@ -4,12 +4,19 @@ import { sendChat, type ChatMessage } from "@/lib/api";
 import type { BoardData } from "@/lib/kanban";
 
 type ChatSidebarProps = {
+  boardId: number;
   open: boolean;
   onClose: () => void;
-  onBoardUpdate: (board: BoardData) => void;
+  /** Called with the board the assistant changed, and its new version. */
+  onBoardUpdate: (board: BoardData, version: number) => void;
 };
 
-export const ChatSidebar = ({ open, onClose, onBoardUpdate }: ChatSidebarProps) => {
+export const ChatSidebar = ({
+  boardId,
+  open,
+  onClose,
+  onBoardUpdate,
+}: ChatSidebarProps) => {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [pending, setPending] = useState(false);
@@ -27,10 +34,10 @@ export const ChatSidebar = ({ open, onClose, onBoardUpdate }: ChatSidebarProps) 
     setError(null);
     setPending(true);
     try {
-      const result = await sendChat(history);
+      const result = await sendChat(boardId, history);
       setMessages([...history, { role: "assistant", content: result.reply }]);
       if (result.board) {
-        onBoardUpdate(result.board);
+        onBoardUpdate(result.board, result.version);
       }
     } catch (caught) {
       setError((caught as Error).message);
@@ -54,7 +61,8 @@ export const ChatSidebar = ({ open, onClose, onBoardUpdate }: ChatSidebarProps) 
             Board Assistant
           </h2>
           <p className="mt-1 text-xs text-[var(--gray-text)]">
-            Ask about your board, or have cards created, edited and moved.
+            Ask about this board, or have cards and columns created, edited
+            and moved for you.
           </p>
         </div>
         <button
@@ -71,8 +79,9 @@ export const ChatSidebar = ({ open, onClose, onBoardUpdate }: ChatSidebarProps) 
         <div className="flex flex-col gap-3">
           {messages.length === 0 && (
             <p className="rounded-2xl border border-dashed border-[var(--stroke)] px-4 py-6 text-center text-sm leading-6 text-[var(--gray-text)]">
-              Try &ldquo;Add a card to Backlog to book the venue&rdquo; or
-              &ldquo;Move everything in Review to Done&rdquo;.
+              Ask a question about this board, or say what to change. For
+              example: &ldquo;Add an urgent card to book the venue, due
+              Friday&rdquo; or &ldquo;Move everything in Review to Done&rdquo;.
             </p>
           )}
           {messages.map((message, index) => (

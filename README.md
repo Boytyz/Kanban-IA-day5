@@ -1,6 +1,6 @@
-# Project Management MVP
+# Kanban Studio
 
-A Kanban board with an AI assistant. Next.js frontend, FastAPI backend, SQLite, one Docker container.
+A project management app built on Kanban boards: accounts, several boards per user, sharing, and an AI assistant. Next.js frontend, FastAPI backend, SQLite, one Docker container.
 
 ## Run
 
@@ -9,7 +9,7 @@ Docker must be running.
 - Mac, Linux: `./scripts/start.sh`, then `./scripts/stop.sh`
 - Windows: `.\scripts\start.ps1`, then `.\scripts\stop.ps1`
 
-Open http://localhost:8000 and sign in with `user` / `password`.
+Open http://localhost:8000. Sign in with `user` / `password` (an administrator; change the password in "Your account"), or create your own account.
 
 The AI assistant needs an OpenRouter key in a `.env` file at the project root:
 
